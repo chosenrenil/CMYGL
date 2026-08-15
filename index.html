@@ -1,0 +1,1322 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Call Me If You Get Lost — 3D ID Generator</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400;1,600&family=Courier+Prime:wght@400;700&family=Inter:wght@300;400;500;600;700;800&family=Architects+Daughter&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<style>
+:root {
+  --bg:#F5F5F7; --surface:rgba(255,255,255,0.72); --surface-solid:#ffffff;
+  --text:#1D1D1F; --text-secondary:#86868B; --text-tertiary:#A1A1A6;
+  --accent:#007AFF; --accent-hover:#0051D5; --success:#34C759; --warning:#FF9500; --danger:#FF3B30;
+  --cream:#F5F0E1; --cream-dark:#E8E0CC; --stamp:#5BA4C9;
+  --glass-border:rgba(255,255,255,0.5);
+  --shadow-xs:0 1px 2px rgba(0,0,0,0.04); --shadow-sm:0 2px 8px rgba(0,0,0,0.06);
+  --shadow-md:0 8px 24px rgba(0,0,0,0.08); --shadow-lg:0 20px 60px rgba(0,0,0,0.12);
+  --radius-sm:12px; --radius-md:16px; --radius-lg:24px; --radius-xl:32px;
+}
+* { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+html { scroll-behavior:smooth; -webkit-font-smoothing:antialiased; }
+body { font-family:'Inter',-apple-system,BlinkMacSystemFont,'SF Pro Display',sans-serif; background:var(--bg); color:var(--text); overflow-x:hidden; min-height:100vh; }
+::-webkit-scrollbar { width:6px; }
+::-webkit-scrollbar-track { background:transparent; }
+::-webkit-scrollbar-thumb { background:rgba(0,0,0,0.12); border-radius:10px; }
+
+/* ===== THREE.JS 3D BACKGROUND ===== */
+#three-bg {
+  position:fixed; top:0; left:0; width:100%; height:100%; z-index:0;
+  pointer-events:none; opacity:0.55;
+}
+
+/* ===== NOISE OVERLAY ===== */
+.noise {
+  position:fixed; inset:0; z-index:9998; pointer-events:none; opacity:0.02;
+  background-image:url("data:image/svg+xml,%3Csvg viewBox='0 0 512 512' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.75' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* ===== WATERMARK ===== */
+.watermark {
+  position:fixed; bottom:24px; right:24px; z-index:100;
+  font-size:10px; font-weight:600; letter-spacing:2px; text-transform:uppercase;
+  color:rgba(0,0,0,0.2); pointer-events:none; user-select:none;
+  backdrop-filter:blur(12px); -webkit-backdrop-filter:blur(12px);
+  background:rgba(255,255,255,0.35); padding:8px 16px; border-radius:100px;
+  border:1px solid rgba(255,255,255,0.6);
+}
+
+/* ===== NAVIGATION ===== */
+.nav {
+  position:fixed; top:0; left:0; right:0; z-index:200;
+  padding:16px 28px; display:flex; justify-content:space-between; align-items:center;
+  backdrop-filter:blur(24px) saturate(180%); -webkit-backdrop-filter:blur(24px) saturate(180%);
+  background:rgba(255,255,255,0.65); border-bottom:1px solid rgba(0,0,0,0.04);
+  transition:all 0.3s ease;
+}
+.nav.scrolled { background:rgba(255,255,255,0.85); box-shadow:var(--shadow-sm); }
+.nav-logo {
+  font-family:'Playfair Display',serif; font-weight:700; font-size:20px;
+  letter-spacing:-0.5px; color:var(--text); text-decoration:none;
+  display:flex; align-items:center; gap:10px;
+}
+.nav-logo svg { width:28px; height:28px; }
+.nav-links { display:flex; gap:6px; align-items:center; }
+.nav-link {
+  font-size:14px; font-weight:500; color:var(--text-secondary); text-decoration:none;
+  padding:8px 16px; border-radius:var(--radius-sm); transition:all 0.2s ease;
+}
+.nav-link:hover { color:var(--accent); background:rgba(0,122,255,0.06); }
+.nav-btn {
+  background:var(--accent); color:white; border:none; padding:10px 22px;
+  border-radius:var(--radius-sm); font-family:inherit; font-size:14px; font-weight:600;
+  cursor:pointer; transition:all 0.2s ease; box-shadow:0 2px 12px rgba(0,122,255,0.25);
+}
+.nav-btn:hover { background:var(--accent-hover); transform:translateY(-1px); box-shadow:0 4px 16px rgba(0,122,255,0.35); }
+.nav-btn:active { transform:scale(0.96); }
+
+/* ===== HERO ===== */
+.hero {
+  min-height:100vh; display:flex; flex-direction:column; justify-content:center; align-items:center;
+  text-align:center; padding:140px 24px 100px; position:relative; z-index:2;
+  perspective:1200px;
+}
+.hero-content { max-width:680px; position:relative; z-index:3; }
+.hero-badge {
+  display:inline-flex; align-items:center; gap:8px;
+  background:rgba(0,122,255,0.06); color:var(--accent);
+  padding:8px 18px; border-radius:100px; font-size:13px; font-weight:600;
+  letter-spacing:0.3px; margin-bottom:28px; backdrop-filter:blur(8px);
+  border:1px solid rgba(0,122,255,0.1);
+}
+.hero-badge .dot { width:7px; height:7px; background:var(--success); border-radius:50%; animation:pulse 2.5s infinite; }
+@keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.3} }
+.hero h1 {
+  font-family:'Playfair Display',serif; font-size:clamp(40px,7vw,72px);
+  font-weight:700; line-height:1.05; letter-spacing:-2px; margin-bottom:20px;
+}
+.hero h1 .italic { font-style:italic; color:var(--stamp); font-weight:600; }
+.hero p { font-size:18px; line-height:1.65; color:var(--text-secondary); max-width:500px; margin:0 auto 36px; font-weight:400; }
+.hero-actions { display:flex; gap:14px; justify-content:center; flex-wrap:wrap; }
+
+.btn-primary {
+  background:var(--accent); color:white; border:none; padding:18px 36px;
+  border-radius:var(--radius-md); font-family:inherit; font-size:16px; font-weight:600;
+  cursor:pointer; transition:all 0.3s cubic-bezier(0.4,0,0.2,1);
+  box-shadow:0 4px 20px rgba(0,122,255,0.3); display:inline-flex; align-items:center; gap:10px;
+}
+.btn-primary:hover { background:var(--accent-hover); transform:translateY(-2px); box-shadow:0 8px 30px rgba(0,122,255,0.4); }
+.btn-primary:active { transform:scale(0.97); }
+.btn-ghost {
+  background:rgba(0,0,0,0.03); color:var(--text); border:1px solid rgba(0,0,0,0.06);
+  padding:18px 36px; border-radius:var(--radius-md); font-family:inherit; font-size:16px;
+  font-weight:600; cursor:pointer; transition:all 0.25s ease; backdrop-filter:blur(8px);
+}
+.btn-ghost:hover { background:rgba(0,0,0,0.06); transform:translateY(-1px); }
+
+/* 3D Vinyl Container */
+.vinyl-3d-wrap {
+  margin-top:64px; position:relative; width:260px; height:260px;
+  transform-style:preserve-3d; transition:transform 0.1s ease-out;
+}
+.vinyl-3d-wrap svg {
+  width:100%; height:100%; animation:vinylRotate 20s linear infinite;
+  filter:drop-shadow(0 20px 40px rgba(0,0,0,0.2));
+}
+@keyframes vinylRotate { from{transform:rotate(0)} to{transform:rotate(360deg)} }
+
+/* Stats */
+.stats-bar {
+  display:flex; justify-content:center; gap:48px; margin-top:56px; padding:24px 32px;
+  background:var(--surface); backdrop-filter:blur(20px); border-radius:var(--radius-lg);
+  border:1px solid var(--glass-border); box-shadow:var(--shadow-sm);
+  transform-style:preserve-3d; transition:transform 0.3s ease;
+}
+.stat { text-align:center; }
+.stat-num { font-size:28px; font-weight:700; color:var(--text); line-height:1; }
+.stat-label { font-size:12px; color:var(--text-secondary); font-weight:500; margin-top:6px; text-transform:uppercase; letter-spacing:0.5px; }
+
+/* ===== SECTIONS ===== */
+.section { padding:100px 24px; position:relative; z-index:2; }
+.section-header { text-align:center; margin-bottom:56px; }
+.section-header h2 { font-family:'Playfair Display',serif; font-size:clamp(30px,4.5vw,44px); font-weight:700; margin-bottom:14px; letter-spacing:-0.5px; }
+.section-header p { color:var(--text-secondary); font-size:17px; max-width:520px; margin:0 auto; line-height:1.6; }
+
+/* ===== 3D FEATURE CARDS ===== */
+.features-grid {
+  max-width:1100px; margin:0 auto; display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(300px,1fr)); gap:20px;
+  perspective:1000px;
+}
+.feature-card {
+  background:var(--surface-solid); border-radius:var(--radius-lg); padding:32px;
+  border:1px solid rgba(0,0,0,0.04); transition:all 0.35s cubic-bezier(0.4,0,0.2,1);
+  position:relative; overflow:hidden; transform-style:preserve-3d;
+  transform:translateZ(0);
+}
+.feature-card::before {
+  content:''; position:absolute; top:0; left:0; right:0; height:3px;
+  background:linear-gradient(90deg,var(--accent),var(--stamp),var(--success)); opacity:0; transition:opacity 0.3s ease;
+}
+.feature-card:hover { transform:translateY(-6px) translateZ(20px); box-shadow:var(--shadow-md); }
+.feature-card:hover::before { opacity:1; }
+.feature-icon {
+  width:48px; height:48px; background:linear-gradient(135deg,rgba(0,122,255,0.08),rgba(91,164,201,0.08));
+  border-radius:var(--radius-sm); display:flex; align-items:center; justify-content:center;
+  margin-bottom:18px; color:var(--accent); transform:translateZ(30px);
+}
+.feature-card h3 { font-size:18px; font-weight:600; margin-bottom:10px; transform:translateZ(20px); }
+.feature-card p { font-size:14px; color:var(--text-secondary); line-height:1.6; transform:translateZ(15px); }
+
+/* ===== VIDEO SECTION ===== */
+.video-section {
+  max-width:1000px; margin:0 auto; padding:0 24px 100px; position:relative; z-index:2;
+}
+.video-frame {
+  position:relative; border-radius:var(--radius-xl); overflow:hidden;
+  background:linear-gradient(135deg,#1a1a2e 0%,#16213e 50%,#0f3460 100%);
+  box-shadow:var(--shadow-lg); transform-style:preserve-3d;
+  transition:transform 0.4s ease;
+}
+.video-frame:hover { transform:rotateX(2deg) rotateY(-2deg) scale(1.01); }
+.video-frame::after {
+  content:''; position:absolute; inset:0; border-radius:var(--radius-xl);
+  box-shadow:inset 0 0 60px rgba(0,0,0,0.3); pointer-events:none;
+}
+.video-inner {
+  padding:60px 40px; text-align:center; position:relative; z-index:2;
+}
+.video-play-btn {
+  width:80px; height:80px; border-radius:50%;
+  background:rgba(255,255,255,0.15); backdrop-filter:blur(10px);
+  border:2px solid rgba(255,255,255,0.3); display:flex; align-items:center; justify-content:center;
+  margin:0 auto 24px; cursor:pointer; transition:all 0.3s ease;
+}
+.video-play-btn:hover { transform:scale(1.1); background:rgba(255,255,255,0.25); }
+.video-play-btn svg { width:28px; height:28px; color:white; margin-left:4px; }
+.video-inner h3 { font-family:'Playfair Display',serif; font-size:28px; color:white; margin-bottom:10px; }
+.video-inner p { color:rgba(255,255,255,0.7); font-size:15px; max-width:400px; margin:0 auto; }
+
+/* Floating video particles */
+.video-particles {
+  position:absolute; inset:0; overflow:hidden; pointer-events:none;
+}
+.vp {
+  position:absolute; border-radius:50%; background:rgba(255,255,255,0.08);
+  animation:vpFloat 8s ease-in-out infinite;
+}
+@keyframes vpFloat {
+  0%,100%{transform:translateY(0) scale(1); opacity:0.4}
+  50%{transform:translateY(-30px) scale(1.2); opacity:0.8}
+}
+
+/* ===== SHOWCASE ===== */
+.showcase { max-width:900px; margin:0 auto; text-align:center; perspective:1000px; }
+.showcase canvas {
+  max-width:100%; height:auto; border-radius:var(--radius-lg);
+  box-shadow:var(--shadow-lg); background:var(--cream);
+  transition:transform 0.4s ease; transform-style:preserve-3d;
+}
+.showcase canvas:hover { transform:rotateY(5deg) rotateX(2deg) scale(1.02); }
+
+/* ===== FAQ ===== */
+.faq-wrap { max-width:720px; margin:0 auto; }
+.faq-item {
+  background:var(--surface-solid); border-radius:var(--radius-md); margin-bottom:12px;
+  overflow:hidden; border:1px solid rgba(0,0,0,0.04); transition:all 0.2s ease;
+  transform-style:preserve-3d;
+}
+.faq-item:hover { box-shadow:var(--shadow-sm); transform:translateZ(5px); }
+.faq-q {
+  padding:22px 26px; display:flex; justify-content:space-between; align-items:center;
+  cursor:pointer; font-weight:600; font-size:15.5px; transition:color 0.2s ease;
+}
+.faq-q:hover { color:var(--accent); }
+.faq-chevron { width:22px; height:22px; transition:transform 0.35s cubic-bezier(0.4,0,0.2,1); color:var(--text-tertiary); flex-shrink:0; margin-left:12px; }
+.faq-item.open .faq-chevron { transform:rotate(180deg); }
+.faq-a { max-height:0; overflow:hidden; transition:max-height 0.4s cubic-bezier(0.4,0,0.2,1), padding 0.4s ease; }
+.faq-item.open .faq-a { max-height:250px; padding:0 26px 22px; }
+.faq-a p { font-size:14.5px; color:var(--text-secondary); line-height:1.65; }
+
+/* ===== FOOTER ===== */
+.footer {
+  padding:48px 24px; text-align:center; border-top:1px solid rgba(0,0,0,0.05);
+  background:rgba(255,255,255,0.5); backdrop-filter:blur(10px); position:relative; z-index:2;
+}
+.footer p { font-size:13.5px; color:var(--text-secondary); }
+.footer a { color:var(--accent); text-decoration:none; font-weight:500; }
+
+/* ===== MODAL / GENERATOR ===== */
+.modal-overlay {
+  position:fixed; inset:0; z-index:500; background:rgba(0,0,0,0.4);
+  backdrop-filter:blur(12px); -webkit-backdrop-filter:blur(12px);
+  opacity:0; visibility:hidden; transition:all 0.4s cubic-bezier(0.4,0,0.2,1);
+}
+.modal-overlay.active { opacity:1; visibility:visible; }
+.modal-panel {
+  position:fixed; top:0; right:0; bottom:0; width:100%; max-width:1100px;
+  background:var(--bg); z-index:501; transform:translateX(100%);
+  transition:transform 0.5s cubic-bezier(0.32,0.72,0,1);
+  display:flex; flex-direction:column; overflow:hidden;
+  box-shadow:-20px 0 80px rgba(0,0,0,0.15);
+}
+.modal-panel.active { transform:translateX(0); }
+.modal-header {
+  padding:20px 28px; display:flex; justify-content:space-between; align-items:center;
+  border-bottom:1px solid rgba(0,0,0,0.06); background:var(--surface-solid);
+  backdrop-filter:blur(20px); flex-shrink:0;
+}
+.modal-header h3 { font-family:'Playfair Display',serif; font-size:22px; font-weight:700; }
+.modal-close {
+  width:40px; height:40px; border-radius:50%; border:none;
+  background:rgba(0,0,0,0.05); color:var(--text-secondary); cursor:pointer;
+  display:flex; align-items:center; justify-content:center; transition:all 0.2s ease;
+}
+.modal-close:hover { background:rgba(0,0,0,0.1); color:var(--text); transform:rotate(90deg); }
+.modal-body {
+  flex:1; overflow-y:auto; padding:28px; display:grid;
+  grid-template-columns:380px 1fr; gap:32px; align-items:start;
+}
+
+@media (max-width:900px) {
+  .modal-body { grid-template-columns:1fr; }
+  .nav-links { display:none; }
+  .stats-bar { gap:24px; padding:20px; }
+  .stat-num { font-size:22px; }
+  .video-inner { padding:40px 24px; }
+}
+@media (max-width:768px) {
+  .hero { padding:120px 20px 60px; }
+  .modal-panel { max-width:100%; border-radius:var(--radius-lg) var(--radius-lg) 0 0; top:auto; height:92vh; transform:translateY(100%); right:auto; left:0; width:100%; }
+  .modal-panel.active { transform:translateY(0); }
+  .modal-body { padding:20px; gap:24px; }
+  .watermark { bottom:12px; right:12px; font-size:9px; padding:5px 10px; }
+  .vinyl-3d-wrap { width:200px; height:200px; }
+}
+
+/* ===== FORM ===== */
+.form-side { display:flex; flex-direction:column; gap:18px; }
+.form-group { display:flex; flex-direction:column; gap:6px; }
+.form-label { font-size:12px; font-weight:600; color:var(--text-secondary); text-transform:uppercase; letter-spacing:0.6px; }
+.form-input {
+  width:100%; padding:14px 16px; border:1.5px solid rgba(0,0,0,0.08);
+  border-radius:var(--radius-sm); font-family:inherit; font-size:15px;
+  background:rgba(255,255,255,0.9); color:var(--text); transition:all 0.2s ease; outline:none;
+}
+.form-input:focus { border-color:var(--accent); box-shadow:0 0 0 4px rgba(0,122,255,0.1); background:white; }
+.form-input::placeholder { color:#C7C7CC; }
+
+.photo-box {
+  border:2px dashed rgba(0,0,0,0.1); border-radius:var(--radius-md);
+  padding:28px; text-align:center; cursor:pointer; transition:all 0.25s ease;
+  background:rgba(255,255,255,0.5); position:relative; overflow:hidden;
+}
+.photo-box:hover { border-color:var(--accent); background:rgba(0,122,255,0.02); }
+.photo-box.has-img { border-style:solid; border-color:var(--accent); padding:0; }
+.photo-box img { width:100%; height:170px; object-fit:cover; border-radius:calc(var(--radius-md) - 2px); display:block; }
+.photo-box .upload-icon { width:44px; height:44px; margin:0 auto 10px; color:var(--text-tertiary); }
+.photo-box .upload-txt { font-size:14px; color:var(--text-secondary); font-weight:500; }
+.photo-box .upload-hint { font-size:12px; color:var(--text-tertiary); margin-top:4px; }
+
+.signature-pad { border:1.5px solid rgba(0,0,0,0.08); border-radius:var(--radius-sm); background:white; cursor:crosshair; width:100%; height:90px; touch-action:none; }
+.sig-actions { display:flex; gap:8px; margin-top:6px; }
+.sig-actions button { font-size:12px; padding:5px 12px; border:none; border-radius:6px; cursor:pointer; font-weight:500; font-family:inherit; }
+.btn-sig-clear { background:var(--bg); color:var(--text-secondary); }
+.btn-sig-clear:hover { background:rgba(0,0,0,0.06); color:var(--text); }
+
+.form-actions { display:flex; gap:10px; margin-top:4px; }
+.btn-gen {
+  flex:1; background:var(--accent); color:white; border:none; padding:16px;
+  border-radius:var(--radius-md); font-family:inherit; font-size:15px; font-weight:600;
+  cursor:pointer; transition:all 0.2s ease; box-shadow:0 2px 12px rgba(0,122,255,0.25);
+  display:flex; align-items:center; justify-content:center; gap:8px;
+}
+.btn-gen:hover { background:var(--accent-hover); transform:translateY(-1px); }
+.btn-gen:active { transform:scale(0.98); }
+.btn-dl {
+  flex:1; background:var(--success); color:white; border:none; padding:16px;
+  border-radius:var(--radius-md); font-family:inherit; font-size:15px; font-weight:600;
+  cursor:pointer; transition:all 0.2s ease; box-shadow:0 2px 12px rgba(52,199,89,0.25);
+  display:none; align-items:center; justify-content:center; gap:8px;
+}
+.btn-dl:hover { background:#2DB14A; transform:translateY(-1px); }
+.btn-dl.show { display:flex; }
+
+.btn-random {
+  background:var(--bg); color:var(--text-secondary); border:1.5px solid rgba(0,0,0,0.06);
+  padding:10px 14px; border-radius:var(--radius-sm); font-family:inherit; font-size:13px;
+  font-weight:500; cursor:pointer; transition:all 0.2s ease; display:flex; align-items:center; gap:6px;
+}
+.btn-random:hover { background:rgba(0,0,0,0.04); color:var(--text); }
+
+.preview-side { display:flex; flex-direction:column; align-items:center; gap:16px; perspective:800px; }
+.preview-label { font-size:12px; font-weight:600; color:var(--text-secondary); text-transform:uppercase; letter-spacing:0.6px; }
+#idCanvas {
+  max-width:100%; height:auto; border-radius:var(--radius-md);
+  box-shadow:var(--shadow-lg); background:var(--cream);
+  transition:transform 0.3s ease; transform-style:preserve-3d;
+}
+#idCanvas:hover { transform:rotateY(4deg) rotateX(2deg) scale(1.02); }
+
+.toast {
+  position:fixed; bottom:70px; left:50%; transform:translateX(-50%) translateY(120px);
+  background:rgba(30,30,30,0.92); color:white; padding:14px 26px; border-radius:var(--radius-md);
+  font-size:14px; font-weight:500; z-index:10000; opacity:0;
+  transition:all 0.45s cubic-bezier(0.4,0,0.2,1); backdrop-filter:blur(20px);
+  box-shadow:var(--shadow-lg); display:flex; align-items:center; gap:10px; white-space:nowrap;
+}
+.toast.on { opacity:1; transform:translateX(-50%) translateY(0); }
+.spin { width:18px; height:18px; border:2.5px solid rgba(255,255,255,0.25); border-top-color:white; border-radius:50%; animation:spin 0.7s linear infinite; display:none; }
+.btn-gen.load .spin { display:block; }
+.btn-gen.load .gen-txt { display:none; }
+@keyframes spin { to{transform:rotate(360deg)} }
+
+.reveal { opacity:0; transform:translateY(40px); transition:all 0.9s cubic-bezier(0.4,0,0.2,1); }
+.reveal.in { opacity:1; transform:translateY(0); }
+
+.tools-row { display:flex; gap:8px; flex-wrap:wrap; margin-top:4px; }
+.tool-chip { background:rgba(0,0,0,0.03); border:1px solid rgba(0,0,0,0.05); padding:6px 14px; border-radius:100px; font-size:12px; font-weight:500; color:var(--text-secondary); cursor:pointer; transition:all 0.2s ease; user-select:none; }
+.tool-chip:hover { background:rgba(0,122,255,0.06); color:var(--accent); border-color:rgba(0,122,255,0.15); }
+.tool-chip.active { background:var(--accent); color:white; border-color:var(--accent); }
+
+/* 3D Text effect */
+.text-3d {
+  text-shadow: 0 1px 0 rgba(255,255,255,0.4),
+               0 2px 0 rgba(255,255,255,0.3),
+               0 3px 0 rgba(0,0,0,0.05),
+               0 4px 8px rgba(0,0,0,0.08);
+}
+</style>
+</head>
+<body>
+<canvas id="three-bg"></canvas>
+<div class="noise"></div>
+<div class="watermark">Made By Renil</div>
+
+<div class="toast" id="toast"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg><span id="toastMsg">Done</span></div>
+
+<nav class="nav" id="navbar">
+  <a href="#" class="nav-logo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polygon points="10 8 16 12 10 16 10 8"/></svg>CMIYGL</a>
+  <div class="nav-links">
+    <a href="#features" class="nav-link">Features</a>
+    <a href="#video" class="nav-link">Experience</a>
+    <a href="#showcase" class="nav-link">Showcase</a>
+    <a href="#faq" class="nav-link">FAQ</a>
+  </div>
+  <button class="nav-btn" onclick="openModal()">Create ID</button>
+</nav>
+
+<section class="hero">
+  <div class="hero-content">
+    <div class="hero-badge"><span class="dot"></span>3D Interactive ID Generator</div>
+    <h1 class="text-3d">Call Me If You<br><span class="italic">Get Lost</span></h1>
+    <p>Create your own personalized Permanent License of Travel in a fully immersive 3D environment. Upload, customize, sign, and export.</p>
+    <div class="hero-actions">
+      <button class="btn-primary" onclick="openModal()">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        Generate Now
+      </button>
+      <button class="btn-ghost" onclick="document.getElementById('features').scrollIntoView({behavior:'smooth'})">Explore 3D World</button>
+    </div>
+  </div>
+  <div class="vinyl-3d-wrap" id="vinyl3d">
+    <svg viewBox="0 0 200 200" fill="none">
+      <defs>
+        <radialGradient id="vinylGrad" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stop-color="#2a2a2a"/>
+          <stop offset="100%" stop-color="#111"/>
+        </radialGradient>
+      </defs>
+      <circle cx="100" cy="100" r="96" fill="url(#vinylGrad)" stroke="#333" stroke-width="1"/>
+      <circle cx="100" cy="100" r="88" fill="none" stroke="rgba(255,255,255,0.03)" stroke-width="0.5"/>
+      <circle cx="100" cy="100" r="80" fill="none" stroke="rgba(255,255,255,0.03)" stroke-width="0.5"/>
+      <circle cx="100" cy="100" r="72" fill="none" stroke="rgba(255,255,255,0.03)" stroke-width="0.5"/>
+      <circle cx="100" cy="100" r="64" fill="none" stroke="rgba(255,255,255,0.03)" stroke-width="0.5"/>
+      <circle cx="100" cy="100" r="56" fill="none" stroke="rgba(255,255,255,0.03)" stroke-width="0.5"/>
+      <circle cx="100" cy="100" r="48" fill="none" stroke="rgba(255,255,255,0.03)" stroke-width="0.5"/>
+      <circle cx="100" cy="100" r="40" fill="none" stroke="rgba(255,255,255,0.03)" stroke-width="0.5"/>
+      <circle cx="100" cy="100" r="32" fill="#F5F0E1"/>
+      <circle cx="100" cy="100" r="5" fill="#111"/>
+      <path d="M100 28 Q135 52 145 100" stroke="rgba(255,255,255,0.1)" stroke-width="1.5" fill="none"/>
+      <path d="M100 28 Q65 52 55 100" stroke="rgba(255,255,255,0.1)" stroke-width="1.5" fill="none"/>
+      <path d="M60 138 Q100 172 140 138" stroke="#5BA4C9" stroke-width="2.5" fill="none" opacity="0.7"/>
+      <path d="M65 148 Q100 182 135 148" stroke="#5BA4C9" stroke-width="2" fill="none" opacity="0.5"/>
+      <path d="M70 158 Q100 188 130 158" stroke="#5BA4C9" stroke-width="1.5" fill="none" opacity="0.35"/>
+      <text x="100" y="82" text-anchor="middle" font-family="'Playfair Display', serif" font-size="13" font-weight="700" fill="#F5F0E1" transform="rotate(-14 100 100)">CALL</text>
+      <text x="100" y="96" text-anchor="middle" font-family="'Playfair Display', serif" font-size="9" font-weight="400" fill="#F5F0E1" transform="rotate(-14 100 100)">IF YOU</text>
+      <text x="100" y="112" text-anchor="middle" font-family="'Playfair Display', serif" font-size="13" font-weight="700" fill="#F5F0E1" transform="rotate(-14 100 100)">GET</text>
+      <text x="126" y="88" text-anchor="middle" font-family="'Playfair Display', serif" font-size="13" font-weight="700" fill="#F5F0E1" transform="rotate(14 100 100)">ME</text>
+      <text x="126" y="104" text-anchor="middle" font-family="'Playfair Display', serif" font-size="13" font-weight="700" fill="#F5F0E1" transform="rotate(14 100 100)">LOST</text>
+    </svg>
+  </div>
+  <div class="stats-bar reveal">
+    <div class="stat"><div class="stat-num" id="statIds">0</div><div class="stat-label">IDs Created</div></div>
+    <div class="stat"><div class="stat-num">&lt;1m</div><div class="stat-label">Create Time</div></div>
+    <div class="stat"><div class="stat-num">3D</div><div class="stat-label">Live Scene</div></div>
+    <div class="stat"><div class="stat-num">0</div><div class="stat-label">Data Stored</div></div>
+  </div>
+</section>
+
+<section class="section" id="features">
+  <div class="section-header reveal">
+    <h2>Everything in 3D</h2>
+    <p>A complete immersive toolkit to craft your perfect travel license with zero design skills.</p>
+  </div>
+  <div class="features-grid">
+    <div class="feature-card reveal" data-tilt>
+      <div class="feature-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg></div>
+      <h3>Smart Photo Crop</h3>
+      <p>Upload any photo and it auto-centers into the ID frame. Drag and drop supported with live 3D preview.</p>
+    </div>
+    <div class="feature-card reveal" data-tilt>
+      <div class="feature-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg></div>
+      <h3>Vintage Film Grain</h3>
+      <p>Authentic noise, coffee stains, and paper aging effects for that real printed feel.</p>
+    </div>
+    <div class="feature-card reveal" data-tilt>
+      <div class="feature-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg></div>
+      <h3>Handwritten Fields</h3>
+      <p>Dynamic typewriter labels with handwritten-style values. Looks inked, not typed.</p>
+    </div>
+    <div class="feature-card reveal" data-tilt>
+      <div class="feature-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg></div>
+      <h3>One-Tap Export</h3>
+      <p>Download a high-res PNG instantly. Optimized for Instagram, TikTok, and Twitter.</p>
+    </div>
+    <div class="feature-card reveal" data-tilt>
+      <div class="feature-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></div>
+      <h3>Privacy Guaranteed</h3>
+      <p>Everything runs locally in your browser. Zero uploads. Zero tracking. Zero servers.</p>
+    </div>
+    <div class="feature-card reveal" data-tilt>
+      <div class="feature-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/></svg></div>
+      <h3>Digital Signature</h3>
+      <p>Draw your signature directly on the card with touch or mouse. Feels personal.</p>
+    </div>
+  </div>
+</section>
+
+<!-- Video / Experience Section -->
+<section class="video-section" id="video">
+  <div class="section-header reveal">
+    <h2>Immersive Experience</h2>
+    <p>Step into a world where your ID comes alive with 3D depth and motion.</p>
+  </div>
+  <div class="video-frame reveal" data-tilt>
+    <div class="video-particles">
+      <div class="vp" style="width:60px;height:60px;top:20%;left:10%;animation-delay:0s;"></div>
+      <div class="vp" style="width:40px;height:40px;top:60%;left:80%;animation-delay:2s;"></div>
+      <div class="vp" style="width:80px;height:80px;top:30%;left:70%;animation-delay:4s;"></div>
+      <div class="vp" style="width:30px;height:30px;top:70%;left:20%;animation-delay:1s;"></div>
+      <div class="vp" style="width:50px;height:50px;top:10%;left:50%;animation-delay:3s;"></div>
+    </div>
+    <div class="video-inner">
+      <div class="video-play-btn" onclick="openModal()">
+        <svg viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+      </div>
+      <h3>See It In Action</h3>
+      <p>Watch how your photo transforms into a vintage travel license in seconds. Click to start creating.</p>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="showcase" style="padding-top:40px;">
+  <div class="section-header reveal">
+    <h2>Designed to Look Real</h2>
+    <p>Every detail from the star border to the coffee stain is carefully crafted to match the original aesthetic.</p>
+  </div>
+  <div class="showcase reveal">
+    <canvas id="showcaseCanvas" width="900" height="580" style="max-width:100%;height:auto;border-radius:24px;box-shadow:0 24px 80px rgba(0,0,0,0.18);background:#F5F0E1;"></canvas>
+  </div>
+</section>
+
+<section class="section" id="faq">
+  <div class="section-header reveal">
+    <h2>Quick Facts</h2>
+    <p>Everything you need to know before creating your ID.</p>
+  </div>
+  <div class="faq-wrap reveal">
+    <div class="faq-item"><div class="faq-q" onclick="toggleFaq(this)">What is this generator?<svg class="faq-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></div><div class="faq-a"><p>A fan-made tool that recreates the Call Me If You Get Lost travel license with your own photo and details in a 3D environment.</p></div></div>
+    <div class="faq-item"><div class="faq-q" onclick="toggleFaq(this)">Is this official?<svg class="faq-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></div><div class="faq-a"><p>No. This is not affiliated with Tyler, The Creator or Columbia Records. Purely a fan tribute.</p></div></div>
+    <div class="faq-item"><div class="faq-q" onclick="toggleFaq(this)">Does it work on my phone?<svg class="faq-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></div><div class="faq-a"><p>Yes. Built for iOS Safari, Chrome, and Firefox on mobile, tablet, and desktop with full 3D support.</p></div></div>
+    <div class="faq-item"><div class="faq-q" onclick="toggleFaq(this)">Is my data safe?<svg class="faq-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></div><div class="faq-a"><p>Completely. All image processing happens in your browser. Nothing leaves your device.</p></div></div>
+    <div class="faq-item"><div class="faq-q" onclick="toggleFaq(this)">What photo should I use?<svg class="faq-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></div><div class="faq-a"><p>A well-lit, centered headshot with a clean background works best. The tool auto-crops for you.</p></div></div>
+    <div class="faq-item"><div class="faq-q" onclick="toggleFaq(this)">Can I use this for social media?<svg class="faq-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></div><div class="faq-a"><p>Absolutely. The export is high-resolution and perfectly sized for profile pictures, stories, and posts.</p></div></div>
+  </div>
+</section>
+
+<footer class="footer">
+  <p>Inspired by <a href="https://callmeifyougetlost.org" target="_blank">callmeifyougetlost.org</a> &middot; Not affiliated with Tyler, The Creator</p>
+  <p style="margin-top:10px; font-size:12px; opacity:0.6;">Handcrafted with 3D precision &middot; Made By Renil</p>
+</footer>
+
+<div class="modal-overlay" id="modalOverlay" onclick="closeModal()"></div>
+<div class="modal-panel" id="modalPanel">
+  <div class="modal-header">
+    <h3>ID Generator</h3>
+    <button class="modal-close" onclick="closeModal()">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+    </button>
+  </div>
+  <div class="modal-body">
+    <div class="form-side">
+      <div class="form-group">
+        <label class="form-label">Portrait Photo</label>
+        <div class="photo-box" id="photoBox" onclick="document.getElementById('photoInput').click()">
+          <svg class="upload-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+          <div class="upload-txt">Drop your photo here</div>
+          <div class="upload-hint">or click to browse</div>
+        </div>
+        <input type="file" id="photoInput" accept="image/*" style="display:none" onchange="handlePhoto(event)">
+      </div>
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:14px;">
+        <div class="form-group"><label class="form-label">Full Name</label><input type="text" class="form-input" id="inName" placeholder="Tyler Baudelaire" oninput="drawCard()"></div>
+        <div class="form-group"><label class="form-label">Date of Birth</label><input type="text" class="form-input" id="inDob" placeholder="03/06/91" oninput="drawCard()"></div>
+      </div>
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:14px;">
+        <div class="form-group"><label class="form-label">Location</label><input type="text" class="form-input" id="inLoc" placeholder="Hawthorne, CA" oninput="drawCard()"></div>
+        <div class="form-group"><label class="form-label">Date of Issue</label><input type="text" class="form-input" id="inDate" placeholder="06/25/2021" oninput="drawCard()"></div>
+      </div>
+      <div class="form-group">
+        <label class="form-label">License Number</label>
+        <div style="display:flex; gap:8px;">
+          <input type="text" class="form-input" id="inSerial" placeholder="TTC6252021" oninput="drawCard()" style="flex:1;">
+          <button class="btn-random" onclick="randomSerial()" title="Randomize">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+            Random
+          </button>
+        </div>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Digital Signature</label>
+        <canvas class="signature-pad" id="sigPad"></canvas>
+        <div class="sig-actions"><button class="btn-sig-clear" onclick="clearSig()">Clear Signature</button></div>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Photo Filter</label>
+        <div class="tools-row">
+          <span class="tool-chip active" onclick="setFilter('none',this)">Original</span>
+          <span class="tool-chip" onclick="setFilter('grayscale',this)">B&amp;W</span>
+          <span class="tool-chip" onclick="setFilter('sepia',this)">Vintage</span>
+          <span class="tool-chip" onclick="setFilter('contrast',this)">High Contrast</span>
+        </div>
+      </div>
+      <div class="form-actions">
+        <button class="btn-gen" id="btnGen" onclick="generateFinal()">
+          <div class="spin"></div>
+          <span class="gen-txt">Generate ID Card</span>
+        </button>
+        <button class="btn-dl" id="btnDl" onclick="downloadCard()">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          Download
+        </button>
+      </div>
+    </div>
+    <div class="preview-side">
+      <div class="preview-label">Live Preview</div>
+      <canvas id="idCanvas" width="900" height="580"></canvas>
+    </div>
+  </div>
+</div>
+<script>
+/* =========================================================
+   THREE.JS 3D BACKGROUND SCENE
+   ========================================================= */
+(function(){
+  var container = document.getElementById('three-bg');
+  if(!container || typeof THREE === 'undefined') return;
+
+  var scene = new THREE.Scene();
+  var camera = new THREE.PerspectiveCamera(60, window.innerWidth/window.innerHeight, 0.1, 1000);
+  camera.position.z = 30;
+
+  var renderer = new THREE.WebGLRenderer({ canvas: container, alpha: true, antialias: true });
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+
+  // Soft fog
+  scene.fog = new THREE.FogExp2(0xF5F5F7, 0.015);
+
+  // Lights
+  var ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
+  scene.add(ambientLight);
+
+  var dirLight = new THREE.DirectionalLight(0xA8D8EA, 0.5);
+  dirLight.position.set(10, 10, 10);
+  scene.add(dirLight);
+
+  var dirLight2 = new THREE.DirectionalLight(0xFFD6A5, 0.3);
+  dirLight2.position.set(-10, -5, 5);
+  scene.add(dirLight2);
+
+  // Group for mouse parallax
+  var group = new THREE.Group();
+  scene.add(group);
+
+  // Floating Stars (3D)
+  var starGeo = new THREE.IcosahedronGeometry(0.4, 0);
+  var starMat = new THREE.MeshStandardMaterial({
+    color: 0x1a1a1a,
+    roughness: 0.4,
+    metalness: 0.1,
+    flatShading: true
+  });
+
+  for(var i=0; i<60; i++){
+    var mesh = new THREE.Mesh(starGeo, starMat);
+    mesh.position.set(
+      (Math.random()-0.5)*60,
+      (Math.random()-0.5)*40,
+      (Math.random()-0.5)*30 - 10
+    );
+    mesh.rotation.set(Math.random()*Math.PI, Math.random()*Math.PI, 0);
+    mesh.userData = {
+      rotSpeed: {x:(Math.random()-0.5)*0.01, y:(Math.random()-0.5)*0.01, z:(Math.random()-0.5)*0.01},
+      floatSpeed: Math.random()*0.3+0.1,
+      floatOffset: Math.random()*Math.PI*2,
+      baseY: mesh.position.y
+    };
+    group.add(mesh);
+  }
+
+  // Glowing particles
+  var particleCount = 150;
+  var particlesGeo = new THREE.BufferGeometry();
+  var positions = new Float32Array(particleCount*3);
+  var colors = new Float32Array(particleCount*3);
+
+  for(var i=0; i<particleCount; i++){
+    positions[i*3] = (Math.random()-0.5)*70;
+    positions[i*3+1] = (Math.random()-0.5)*50;
+    positions[i*3+2] = (Math.random()-0.5)*40;
+
+    var colorChoice = Math.random();
+    if(colorChoice < 0.33){
+      colors[i*3]=0.66; colors[i*3+1]=0.85; colors[i*3+2]=0.92; // blue
+    } else if(colorChoice < 0.66){
+      colors[i*3]=1.0; colors[i*3+1]=0.84; colors[i*3+2]=0.65; // peach
+    } else {
+      colors[i*3]=0.89; colors[i*3+1]=0.84; colors[i*3+2]=0.96; // lavender
+    }
+  }
+  particlesGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  particlesGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+
+  var particlesMat = new THREE.PointsMaterial({
+    size: 0.35,
+    vertexColors: true,
+    transparent: true,
+    opacity: 0.7,
+    blending: THREE.AdditiveBlending
+  });
+  var particleSystem = new THREE.Points(particlesGeo, particlesMat);
+  group.add(particleSystem);
+
+  // 3D Vinyl Record
+  var vinylGroup = new THREE.Group();
+  var vinylGeo = new THREE.CylinderGeometry(4, 4, 0.15, 64);
+  var vinylMat = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.3, metalness: 0.4 });
+  var vinylMesh = new THREE.Mesh(vinylGeo, vinylMat);
+  vinylGroup.add(vinylMesh);
+
+  // Label
+  var labelGeo = new THREE.CylinderGeometry(1.3, 1.3, 0.16, 32);
+  var labelMat = new THREE.MeshStandardMaterial({ color: 0xF5F0E1, roughness: 0.8 });
+  var labelMesh = new THREE.Mesh(labelGeo, labelMat);
+  vinylGroup.add(labelMesh);
+
+  // Center hole
+  var holeGeo = new THREE.CylinderGeometry(0.2, 0.2, 0.17, 16);
+  var holeMat = new THREE.MeshStandardMaterial({ color: 0x111111 });
+  var holeMesh = new THREE.Mesh(holeGeo, holeMat);
+  vinylGroup.add(holeMesh);
+
+  // Grooves (torus rings)
+  for(var r=1.6; r<3.8; r+=0.3){
+    var grooveGeo = new THREE.TorusGeometry(r, 0.015, 8, 64);
+    var grooveMat = new THREE.MeshBasicMaterial({ color: 0x333333, transparent: true, opacity: 0.3 });
+    var groove = new THREE.Mesh(grooveGeo, grooveMat);
+    groove.rotation.x = Math.PI/2;
+    vinylGroup.add(groove);
+  }
+
+  vinylGroup.position.set(12, -5, -5);
+  vinylGroup.rotation.x = 0.3;
+  vinylGroup.rotation.z = -0.2;
+  group.add(vinylGroup);
+
+  // Mouse parallax
+  var mouseX = 0, mouseY = 0;
+  var targetX = 0, targetY = 0;
+  document.addEventListener('mousemove', function(e){
+    mouseX = (e.clientX - window.innerWidth/2) * 0.001;
+    mouseY = (e.clientY - window.innerHeight/2) * 0.001;
+  });
+
+  // Animation loop
+  var clock = new THREE.Clock();
+  function animate(){
+    requestAnimationFrame(animate);
+    var time = clock.getElapsedTime();
+
+    targetX += (mouseX - targetX) * 0.05;
+    targetY += (mouseY - targetY) * 0.05;
+    group.rotation.y = targetX * 0.5;
+    group.rotation.x = targetY * 0.3;
+
+    // Rotate vinyl
+    vinylGroup.rotation.y += 0.008;
+
+    // Animate stars
+    group.children.forEach(function(child){
+      if(child.userData && child.userData.rotSpeed){
+        child.rotation.x += child.userData.rotSpeed.x;
+        child.rotation.y += child.userData.rotSpeed.y;
+        child.rotation.z += child.userData.rotSpeed.z;
+        child.position.y = child.userData.baseY + Math.sin(time*child.userData.floatSpeed + child.userData.floatOffset)*0.8;
+      }
+    });
+
+    // Gentle particle wave
+    var posAttr = particleSystem.geometry.attributes.position;
+    for(var i=0; i<particleCount; i++){
+      var y = posAttr.getY(i);
+      posAttr.setY(i, y + Math.sin(time*0.5 + i)*0.003);
+    }
+    posAttr.needsUpdate = true;
+    particleSystem.rotation.y += 0.0005;
+
+    renderer.render(scene, camera);
+  }
+  animate();
+
+  // Resize
+  window.addEventListener('resize', function(){
+    camera.aspect = window.innerWidth/window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+  });
+})();
+
+/* =========================================================
+   3D TILT EFFECT ON CARDS
+   ========================================================= */
+(function(){
+  var cards = document.querySelectorAll('[data-tilt]');
+  cards.forEach(function(card){
+    card.addEventListener('mousemove', function(e){
+      var rect = card.getBoundingClientRect();
+      var x = e.clientX - rect.left;
+      var y = e.clientY - rect.top;
+      var centerX = rect.width/2;
+      var centerY = rect.height/2;
+      var rotateX = (y - centerY) / centerY * -8;
+      var rotateY = (x - centerX) / centerX * 8;
+      card.style.transform = 'perspective(1000px) rotateX('+rotateX+'deg) rotateY('+rotateY+'deg) translateZ(20px)';
+    });
+    card.addEventListener('mouseleave', function(){
+      card.style.transform = 'perspective(1000px) rotateX(0) rotateY(0) translateZ(0)';
+    });
+  });
+
+  // Vinyl 3D tilt
+  var vinyl = document.getElementById('vinyl3d');
+  if(vinyl){
+    vinyl.addEventListener('mousemove', function(e){
+      var rect = vinyl.getBoundingClientRect();
+      var x = e.clientX - rect.left;
+      var y = e.clientY - rect.top;
+      var cx = rect.width/2, cy = rect.height/2;
+      var rx = (y-cy)/cy*-15;
+      var ry = (x-cx)/cx*15;
+      vinyl.style.transform = 'perspective(800px) rotateX('+rx+'deg) rotateY('+ry+'deg)';
+    });
+    vinyl.addEventListener('mouseleave', function(){
+      vinyl.style.transform = 'perspective(800px) rotateX(0) rotateY(0)';
+    });
+  }
+})();
+
+/* =========================================================
+   NAV SCROLL
+   ========================================================= */
+var nav = document.getElementById('navbar');
+window.addEventListener('scroll', function(){ nav.classList.toggle('scrolled', window.scrollY>40); });
+
+/* =========================================================
+   SCROLL REVEAL
+   ========================================================= */
+var reveals = document.querySelectorAll('.reveal');
+var revObs = new IntersectionObserver(function(entries){
+  entries.forEach(function(e){ if(e.isIntersecting) e.target.classList.add('in'); });
+},{threshold:0.1});
+reveals.forEach(function(r){ revObs.observe(r); });
+
+/* =========================================================
+   FAQ
+   ========================================================= */
+function toggleFaq(el){
+  var item = el.parentElement, open = item.classList.contains('open');
+  document.querySelectorAll('.faq-item').forEach(function(i){ i.classList.remove('open'); });
+  if(!open) item.classList.add('open');
+}
+
+/* =========================================================
+   TOAST
+   ========================================================= */
+function toast(msg){
+  var t = document.getElementById('toast'), m = document.getElementById('toastMsg');
+  m.textContent = msg; t.classList.add('on');
+  setTimeout(function(){ t.classList.remove('on'); }, 3000);
+}
+
+/* =========================================================
+   MODAL
+   ========================================================= */
+function openModal(){
+  document.getElementById('modalOverlay').classList.add('active');
+  document.getElementById('modalPanel').classList.add('active');
+  document.body.style.overflow = 'hidden';
+  setTimeout(drawCard, 100);
+}
+function closeModal(){
+  document.getElementById('modalOverlay').classList.remove('active');
+  document.getElementById('modalPanel').classList.remove('active');
+  document.body.style.overflow = '';
+}
+document.addEventListener('keydown', function(e){ if(e.key==='Escape') closeModal(); });
+
+/* =========================================================
+   PHOTO UPLOAD
+   ========================================================= */
+var userImg = null, photoFilter = 'none';
+function handlePhoto(e){
+  var f = e.target.files[0]; if(!f) return;
+  var r = new FileReader();
+  r.onload = function(evt){
+    var img = new Image();
+    img.onload = function(){
+      userImg = img;
+      var box = document.getElementById('photoBox');
+      box.innerHTML = '<img src="'+evt.target.result+'" alt="photo">';
+      box.classList.add('has-img');
+      drawCard(); toast('Photo uploaded');
+    };
+    img.src = evt.target.result;
+  };
+  r.readAsDataURL(f);
+}
+
+// Drag & drop
+var pBox = document.getElementById('photoBox');
+['dragover','dragenter'].forEach(function(ev){
+  pBox.addEventListener(ev, function(e){ e.preventDefault(); pBox.style.borderColor='var(--accent)'; pBox.style.background='rgba(0,122,255,0.03)'; });
+});
+['dragleave','drop'].forEach(function(ev){
+  pBox.addEventListener(ev, function(e){ e.preventDefault(); pBox.style.borderColor=''; pBox.style.background=''; });
+});
+pBox.addEventListener('drop', function(e){
+  e.preventDefault();
+  var files = e.dataTransfer.files;
+  if(files.length){ handlePhoto({target:{files:files}}); }
+});
+
+/* =========================================================
+   SIGNATURE
+   ========================================================= */
+var sigC = document.getElementById('sigPad'), sigX = sigC.getContext('2d');
+var drawing = false, sigData = null;
+function resizeSig(){
+  var rect = sigC.getBoundingClientRect();
+  sigC.width = rect.width*2; sigC.height = rect.height*2;
+  sigX.scale(2,2); sigX.strokeStyle='#1C1C1E'; sigX.lineWidth=2;
+  sigX.lineCap='round'; sigX.lineJoin='round';
+}
+resizeSig(); window.addEventListener('resize', resizeSig);
+function sigPos(e){
+  var rect = sigC.getBoundingClientRect();
+  var cx = e.touches ? e.touches[0].clientX : e.clientX;
+  var cy = e.touches ? e.touches[0].clientY : e.clientY;
+  return {x:cx-rect.left, y:cy-rect.top};
+}
+function startSig(e){ if(e.touches) e.preventDefault(); drawing=true; var p=sigPos(e); sigX.beginPath(); sigX.moveTo(p.x,p.y); }
+function moveSig(e){ if(!drawing) return; if(e.touches) e.preventDefault(); var p=sigPos(e); sigX.lineTo(p.x,p.y); sigX.stroke(); }
+function endSig(){ if(!drawing) return; drawing=false; sigData=sigC.toDataURL(); drawCard(); }
+sigC.addEventListener('mousedown', startSig); sigC.addEventListener('touchstart', startSig, {passive:false});
+sigC.addEventListener('mousemove', moveSig); sigC.addEventListener('touchmove', moveSig, {passive:false});
+sigC.addEventListener('mouseup', endSig); sigC.addEventListener('touchend', endSig); sigC.addEventListener('mouseleave', endSig);
+function clearSig(){ sigX.clearRect(0,0,sigC.width,sigC.height); sigData=null; drawCard(); }
+
+/* =========================================================
+   FILTER
+   ========================================================= */
+function setFilter(f, el){
+  photoFilter = f;
+  document.querySelectorAll('.tool-chip').forEach(function(c){ c.classList.remove('active'); });
+  el.classList.add('active');
+  drawCard();
+}
+
+/* =========================================================
+   RANDOM SERIAL
+   ========================================================= */
+function randomSerial(){
+  var prefix = 'TTC'+Math.floor(Math.random()*900+100);
+  var suffix = Math.floor(Math.random()*9000+1000);
+  document.getElementById('inSerial').value = prefix+suffix;
+  drawCard(); toast('Serial randomized');
+}
+
+/* =========================================================
+   ID CARD DRAWING
+   ========================================================= */
+var cvs = document.getElementById('idCanvas'), cx = cvs.getContext('2d');
+var showCvs = document.getElementById('showcaseCanvas'), showCx = showCvs.getContext('2d');
+
+function drawStar(ctx, cx, cy, spikes, or, ir){
+  var rot = Math.PI/2*3, x=cx, y=cy, step=Math.PI/spikes;
+  ctx.beginPath(); ctx.moveTo(cx, cy-or);
+  for(var i=0; i<spikes; i++){
+    x=cx+Math.cos(rot)*or; y=cy+Math.sin(rot)*or; ctx.lineTo(x,y); rot+=step;
+    x=cx+Math.cos(rot)*ir; y=cy+Math.sin(rot)*ir; ctx.lineTo(x,y); rot+=step;
+  }
+  ctx.lineTo(cx, cy-or); ctx.closePath(); ctx.fillStyle='#1a1a1a'; ctx.fill();
+}
+
+function wrapText(ctx, text, x, y, maxW, lineH){
+  var words = text.split(' '), line='';
+  for(var n=0; n<words.length; n++){
+    var test = line+words[n]+' '; var m = ctx.measureText(test);
+    if(m.width>maxW && n>0){ ctx.fillText(line, x, y); line=words[n]+' '; y+=lineH; }
+    else line=test;
+  }
+  ctx.fillText(line, x, y); return y;
+}
+
+function drawNoise(ctx, w, h, amt){
+  var id = ctx.getImageData(0,0,w,h), d=id.data;
+  for(var i=0; i<d.length; i+=4){
+    var n=(Math.random()-0.5)*amt;
+    d[i]=Math.max(0, Math.min(255, d[i]+n));
+    d[i+1]=Math.max(0, Math.min(255, d[i+1]+n));
+    d[i+2]=Math.max(0, Math.min(255, d[i+2]+n));
+  }
+  ctx.putImageData(id, 0, 0);
+}
+
+function drawStain(ctx, x, y, r, op){
+  ctx.save(); ctx.globalAlpha=op;
+  var g=ctx.createRadialGradient(x,y,0,x,y,r);
+  g.addColorStop(0,'rgba(170,130,60,0.18)');
+  g.addColorStop(0.6,'rgba(170,130,60,0.08)');
+  g.addColorStop(1,'rgba(170,130,60,0)');
+  ctx.fillStyle=g; ctx.beginPath(); ctx.arc(x,y,r,0,Math.PI*2); ctx.fill();
+  ctx.restore();
+}
+
+function drawCardCore(ctx, w, h){
+  ctx.clearRect(0,0,w,h);
+
+  // Background cream
+  ctx.fillStyle='#F5F0E1'; ctx.fillRect(0,0,w,h);
+
+  // Paper speckles
+  ctx.fillStyle='rgba(160,140,100,0.035)';
+  for(var i=0; i<4000; i++){
+    var x=Math.random()*w, y=Math.random()*h, s=Math.random()*1.8;
+    ctx.fillRect(x,y,s,s);
+  }
+
+  // Aging stains
+  drawStain(ctx, 200, 500, 70, 0.35);
+  drawStain(ctx, 780, 530, 50, 0.25);
+  drawStain(ctx, 850, 200, 35, 0.2);
+  drawStain(ctx, 120, 120, 25, 0.15);
+
+  // Star border
+  var ss=10, si=5, pad=28, tY=24, bY=h-24, lX=24, rX=w-24;
+  for(var x=pad; x<=w-pad; x+=64) drawStar(ctx, x, tY, 5, ss, si);
+  for(var x=pad; x<=w-pad; x+=64) drawStar(ctx, x, bY, 5, ss, si);
+  for(var y=58; y<h-58; y+=52) drawStar(ctx, lX, y, 5, ss, si);
+  for(var y=58; y<h-58; y+=52) drawStar(ctx, rX, y, 5, ss, si);
+
+  // Inner dotted border
+  ctx.strokeStyle='rgba(0,0,0,0.12)'; ctx.lineWidth=1;
+  ctx.setLineDash([3,4]); ctx.strokeRect(58,48,w-116,h-96); ctx.setLineDash([]);
+
+  // Photo box
+  var pX=88, pY=78, pW=315, pH=385;
+  ctx.strokeStyle='rgba(0,0,0,0.18)'; ctx.lineWidth=1.5;
+  ctx.strokeRect(pX, pY, pW, pH);
+
+  ctx.font='italic 12px "Playfair Display", Georgia, serif';
+  ctx.fillStyle='rgba(0,0,0,0.55)'; ctx.textAlign='center';
+  ctx.fillText('Photograph of Authorized traveler', pX+pW/2, pY+pH+20);
+
+  // Photo
+  if(userImg){
+    ctx.save();
+    ctx.beginPath(); ctx.rect(pX+2, pY+2, pW-4, pH-4); ctx.clip();
+    var asp = userImg.width/userImg.height;
+    var dw=pW-4, dh=pH-4, dx=pX+2, dy=pY+2;
+    if(asp > pW/pH){ dh=dw/asp; dy=pY+2+(pH-4-dh)/2; }
+    else{ dw=dh*asp; dx=pX+2+(pW-4-dw)/2; }
+
+    if(photoFilter==='grayscale') ctx.filter='grayscale(1)';
+    else if(photoFilter==='sepia') ctx.filter='sepia(0.6) saturate(0.8)';
+    else if(photoFilter==='contrast') ctx.filter='contrast(1.3) saturate(1.1)';
+
+    ctx.drawImage(userImg, dx, dy, dw, dh);
+    ctx.filter='none';
+
+    ctx.shadowColor='rgba(0,0,0,0.1)'; ctx.shadowBlur=8; ctx.shadowOffsetX=2; ctx.shadowOffsetY=2;
+    ctx.strokeStyle='rgba(0,0,0,0.08)'; ctx.lineWidth=1;
+    ctx.strokeRect(pX+2, pY+2, pW-4, pH-4);
+    ctx.shadowColor='transparent';
+    ctx.restore();
+  }
+
+  // Right content
+  var tX=455, cY=78;
+
+  ctx.font='600 15px "Courier Prime", "Courier New", monospace';
+  ctx.fillStyle='#1a1a1a'; ctx.textAlign='center';
+  ctx.fillText('PERMANENT LICENSE OF TRAVEL', tX+200, cY);
+  cY+=30;
+
+  var serial = document.getElementById('inSerial').value || 'TTC6252021';
+  ctx.font='700 21px "Courier Prime", "Courier New", monospace';
+  ctx.fillText('NO. '+serial, tX+200, cY);
+  cY+=44;
+
+  function field(label, val, y){
+    ctx.font='12px "Courier Prime", "Courier New", monospace';
+    ctx.fillStyle='#1a1a1a'; ctx.textAlign='left';
+    ctx.fillText(label, tX, y);
+    var lw = ctx.measureText(label).width+10;
+    ctx.beginPath(); ctx.setLineDash([2,3]); ctx.strokeStyle='rgba(0,0,0,0.22)';
+    ctx.lineWidth=1; ctx.moveTo(tX+lw, y-3); ctx.lineTo(tX+395, y-3); ctx.stroke(); ctx.setLineDash([]);
+    if(val){
+      ctx.font='italic 17px "Architects Daughter", "Playfair Display", cursive, serif';
+      ctx.fillStyle='#1a1a1a'; ctx.textAlign='left';
+      ctx.fillText(val, tX+lw+12, y+2);
+    }
+  }
+
+  var name = document.getElementById('inName').value || 'Name';
+  var dob = document.getElementById('inDob').value || 'Date of Birth';
+  var loc = document.getElementById('inLoc').value || 'Location';
+  var date = document.getElementById('inDate').value || '06/25/2021';
+
+  field('Issued to........................', name, cY); cY+=42;
+  field('Date of birth ...................', dob, cY); cY+=42;
+  field('Place of issue .................', loc, cY); cY+=42;
+  field('Date of issue ...................', date, cY); cY+=50;
+
+  ctx.font='600 14px "Courier Prime", "Courier New", monospace';
+  ctx.fillStyle='#1a1a1a'; ctx.textAlign='center';
+  ctx.fillText('LICENSE OF TRAVEL', tX+200, cY);
+  cY+=28;
+
+  ctx.font='12px "Courier Prime", "Courier New", monospace';
+  ctx.fillStyle='#1a1a1a'; ctx.textAlign='left';
+  var bodyText='This is to Certify that the person named and described above is permitted to travel and explore freely unless detained by law.';
+  wrapText(ctx, bodyText, tX, cY, 395, 19);
+  cY+=55;
+
+  // Stamp
+  ctx.save();
+  ctx.translate(tX+200, cY); ctx.rotate(-0.15);
+  ctx.beginPath(); ctx.ellipse(0,0,158,52,0,0,Math.PI*2);
+  ctx.strokeStyle='rgba(91,164,201,0.5)'; ctx.lineWidth=4; ctx.stroke();
+  ctx.beginPath(); ctx.ellipse(0,0,152,46,0,0,Math.PI*2);
+  ctx.strokeStyle='rgba(91,164,201,0.3)'; ctx.lineWidth=1.5; ctx.stroke();
+  ctx.font='700 21px "Courier Prime", "Courier New", monospace';
+  ctx.fillStyle='rgba(91,164,201,0.6)'; ctx.textAlign='center';
+  ctx.fillText('CALL ME IF', 0, -8);
+  ctx.fillText('YOU GET LOST', 0, 17);
+  ctx.restore();
+  cY+=68;
+
+  ctx.font='700 12px "Courier Prime", "Courier New", monospace';
+  ctx.fillStyle='#1a1a1a'; ctx.textAlign='center';
+  ctx.fillText('IMPORTANT', tX+200, cY);
+  cY+=22;
+
+  ctx.font='12px "Courier Prime", "Courier New", monospace';
+  ctx.fillStyle='#1a1a1a'; ctx.textAlign='left';
+  var impText='The holder of this license wrote, composed, and arranged all songs within the attached record, unless stated otherwise.';
+  wrapText(ctx, impText, tX, cY, 395, 19);
+  cY+=58;
+
+  // Signature line
+  ctx.beginPath(); ctx.setLineDash([3,3]); ctx.strokeStyle='rgba(0,0,0,0.22)';
+  ctx.lineWidth=1; ctx.moveTo(tX, cY); ctx.lineTo(tX+395, cY); ctx.stroke(); ctx.setLineDash([]);
+
+  if(sigData){
+    var sigImg = new Image();
+    sigImg.onload = function(){ ctx.drawImage(sigImg, tX+20, cY-42, 200, 38); };
+    sigImg.src = sigData;
+  }
+
+  ctx.font='italic 11px "Playfair Display", Georgia, serif';
+  ctx.fillStyle='rgba(0,0,0,0.55)'; ctx.textAlign='right';
+  ctx.fillText('Signature of Authorized traveler', tX+395, cY+16);
+
+  // Film grain
+  drawNoise(ctx, w, h, 10);
+
+  // Vignette
+  var vig = ctx.createRadialGradient(w/2, h/2, h*0.4, w/2, h/2, h*0.8);
+  vig.addColorStop(0,'rgba(0,0,0,0)'); vig.addColorStop(1,'rgba(100,80,50,0.05)');
+  ctx.fillStyle=vig; ctx.fillRect(0,0,w,h);
+
+  // Slight yellow aging
+  ctx.fillStyle='rgba(200,170,100,0.02)'; ctx.fillRect(0,0,w,h);
+}
+
+function drawCard(){ drawCardCore(cx, 900, 580); }
+
+/* =========================================================
+   GENERATE & DOWNLOAD
+   ========================================================= */
+var idsCreated = 0;
+function generateFinal(){
+  var btn = document.getElementById('btnGen');
+  btn.classList.add('load');
+  setTimeout(function(){
+    drawCardCore(cx, 900, 580);
+    btn.classList.remove('load');
+    document.getElementById('btnDl').classList.add('show');
+    idsCreated++;
+    document.getElementById('statIds').textContent = idsCreated;
+    toast('ID Card generated');
+  }, 700);
+}
+
+function downloadCard(){
+  var link = document.createElement('a');
+  link.download = 'call-me-if-you-get-lost-id.png';
+  link.href = cvs.toDataURL('image/png', 1.0);
+  link.click();
+  toast('Downloaded to your device');
+}
+
+/* =========================================================
+   SHOWCASE DEMO CARD
+   ========================================================= */
+function drawShowcase(){
+  var w=900, h=580, ctx=showCx;
+  ctx.clearRect(0,0,w,h);
+  ctx.fillStyle='#F5F0E1'; ctx.fillRect(0,0,w,h);
+
+  ctx.fillStyle='rgba(160,140,100,0.035)';
+  for(var i=0; i<4000; i++){
+    var x=Math.random()*w, y=Math.random()*h, s=Math.random()*1.8;
+    ctx.fillRect(x,y,s,s);
+  }
+
+  drawStain(ctx, 200, 500, 70, 0.35);
+  drawStain(ctx, 780, 530, 50, 0.25);
+  drawStain(ctx, 850, 200, 35, 0.2);
+
+  var ss=10, si=5, pad=28, tY=24, bY=h-24, lX=24, rX=w-24;
+  for(var x=pad; x<=w-pad; x+=64) drawStar(ctx, x, tY, 5, ss, si);
+  for(var x=pad; x<=w-pad; x+=64) drawStar(ctx, x, bY, 5, ss, si);
+  for(var y=58; y<h-58; y+=52) drawStar(ctx, lX, y, 5, ss, si);
+  for(var y=58; y<h-58; y+=52) drawStar(ctx, rX, y, 5, ss, si);
+
+  ctx.strokeStyle='rgba(0,0,0,0.12)'; ctx.lineWidth=1;
+  ctx.setLineDash([3,4]); ctx.strokeRect(58,48,w-116,h-96); ctx.setLineDash([]);
+
+  var pX=88, pY=78, pW=315, pH=385;
+  ctx.strokeStyle='rgba(0,0,0,0.18)'; ctx.lineWidth=1.5;
+  ctx.strokeRect(pX, pY, pW, pH);
+  ctx.font='italic 12px "Playfair Display", Georgia, serif';
+  ctx.fillStyle='rgba(0,0,0,0.55)'; ctx.textAlign='center';
+  ctx.fillText('Photograph of Authorized traveler', pX+pW/2, pY+pH+20);
+
+  ctx.fillStyle='rgba(0,0,0,0.03)';
+  ctx.fillRect(pX+2, pY+2, pW-4, pH-4);
+  ctx.font='italic 14px "Playfair Display", Georgia, serif';
+  ctx.fillStyle='rgba(0,0,0,0.2)'; ctx.textAlign='center';
+  ctx.fillText('Your photo here', pX+pW/2, pY+pH/2);
+
+  var tX=455, cY=78;
+  ctx.font='600 15px "Courier Prime", "Courier New", monospace';
+  ctx.fillStyle='#1a1a1a'; ctx.textAlign='center';
+  ctx.fillText('PERMANENT LICENSE OF TRAVEL', tX+200, cY); cY+=30;
+  ctx.font='700 21px "Courier Prime", "Courier New", monospace';
+  ctx.fillText('NO. TTC6252021', tX+200, cY); cY+=44;
+
+  function demoField(label, val, y){
+    ctx.font='12px "Courier Prime", "Courier New", monospace';
+    ctx.fillStyle='#1a1a1a'; ctx.textAlign='left';
+    ctx.fillText(label, tX, y);
+    var lw=ctx.measureText(label).width+10;
+    ctx.beginPath(); ctx.setLineDash([2,3]); ctx.strokeStyle='rgba(0,0,0,0.22)';
+    ctx.lineWidth=1; ctx.moveTo(tX+lw, y-3); ctx.lineTo(tX+395, y-3); ctx.stroke(); ctx.setLineDash([]);
+    ctx.font='italic 17px "Architects Daughter", "Playfair Display", cursive, serif';
+    ctx.fillStyle='#1a1a1a'; ctx.textAlign='left';
+    ctx.fillText(val, tX+lw+12, y+2);
+  }
+
+  demoField('Issued to........................', 'Tyler Baudelaire', cY); cY+=42;
+  demoField('Date of birth ...................', '03/06/91', cY); cY+=42;
+  demoField('Place of issue .................', 'Hawthorne, CA', cY); cY+=42;
+  demoField('Date of issue ...................', '06/25/2021', cY); cY+=50;
+
+  ctx.font='600 14px "Courier Prime", "Courier New", monospace';
+  ctx.fillStyle='#1a1a1a'; ctx.textAlign='center';
+  ctx.fillText('LICENSE OF TRAVEL', tX+200, cY); cY+=28;
+
+  ctx.font='12px "Courier Prime", "Courier New", monospace';
+  ctx.fillStyle='#1a1a1a'; ctx.textAlign='left';
+  var bodyText='This is to Certify that the person named and described above is permitted to travel and explore freely unless detained by law.';
+  wrapText(ctx, bodyText, tX, cY, 395, 19); cY+=55;
+
+  ctx.save();
+  ctx.translate(tX+200, cY); ctx.rotate(-0.15);
+  ctx.beginPath(); ctx.ellipse(0,0,158,52,0,0,Math.PI*2);
+  ctx.strokeStyle='rgba(91,164,201,0.5)'; ctx.lineWidth=4; ctx.stroke();
+  ctx.beginPath(); ctx.ellipse(0,0,152,46,0,0,Math.PI*2);
+  ctx.strokeStyle='rgba(91,164,201,0.3)'; ctx.lineWidth=1.5; ctx.stroke();
+  ctx.font='700 21px "Courier Prime", "Courier New", monospace';
+  ctx.fillStyle='rgba(91,164,201,0.6)'; ctx.textAlign='center';
+  ctx.fillText('CALL ME IF', 0, -8); ctx.fillText('YOU GET LOST', 0, 17);
+  ctx.restore(); cY+=68;
+
+  ctx.font='700 12px "Courier Prime", "Courier New", monospace';
+  ctx.fillStyle='#1a1a1a'; ctx.textAlign='center';
+  ctx.fillText('IMPORTANT', tX+200, cY); cY+=22;
+
+  ctx.font='12px "Courier Prime", "Courier New", monospace';
+  ctx.fillStyle='#1a1a1a'; ctx.textAlign='left';
+  var impText='The holder of this license wrote, composed, and arranged all songs within the attached record, unless stated otherwise.';
+  wrapText(ctx, impText, tX, cY, 395, 19); cY+=58;
+
+  ctx.beginPath(); ctx.setLineDash([3,3]); ctx.strokeStyle='rgba(0,0,0,0.22)';
+  ctx.lineWidth=1; ctx.moveTo(tX, cY); ctx.lineTo(tX+395, cY); ctx.stroke(); ctx.setLineDash([]);
+
+  ctx.font='italic 17px "Architects Daughter", cursive';
+  ctx.fillStyle='#1a1a1a'; ctx.textAlign='left';
+  ctx.fillText('Tyler', tX+20, cY-6);
+
+  ctx.font='italic 11px "Playfair Display", Georgia, serif';
+  ctx.fillStyle='rgba(0,0,0,0.55)'; ctx.textAlign='right';
+  ctx.fillText('Signature of Authorized traveler', tX+395, cY+16);
+
+  drawNoise(ctx, w, h, 10);
+  var vig=ctx.createRadialGradient(w/2, h/2, h*0.4, w/2, h/2, h*0.8);
+  vig.addColorStop(0,'rgba(0,0,0,0)'); vig.addColorStop(1,'rgba(100,80,50,0.05)');
+  ctx.fillStyle=vig; ctx.fillRect(0,0,w,h);
+  ctx.fillStyle='rgba(200,170,100,0.02)'; ctx.fillRect(0,0,w,h);
+}
+
+// Init
+setTimeout(function(){ drawShowcase(); drawCard(); }, 200);
+</script>
+</body>
+</html>
